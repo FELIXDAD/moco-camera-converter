@@ -1,0 +1,19 @@
+/U-MOCO Pro/
+/motion/target/
+/converter/target/
+/build/
+/dist/
+__pycache__/
+*.blend1
+*.blend
+*.aep
+*.emily
+*.ump
+*.preview.json
+*.check.txt
+*.log
+*.lic
+/site*.json
+/profile*.json
+/converter/profile*.json
+!/converter/profile.template.json

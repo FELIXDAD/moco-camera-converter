@@ -1,0 +1,38 @@
+[package]
+name = "moco-converter"
+version = "0.4.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[features]
+model = []
+
+[dependencies]
+moco-preview = { path = "../motion" }
+glam = "0.30"
+serde_json = {version = "1", features = ["float_roundtrip"]}
+sha2 = "0.10.9"
+tempfile = "3"
+serde = { version = "1", features = ["derive"] }
+rfd = { version = "0.18", default-features = false }
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false, features = ["os-webview"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.22", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_LibraryLoader", "Win32_Graphics_Gdi",
+    "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls", "Win32_UI_Shell",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Memory"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

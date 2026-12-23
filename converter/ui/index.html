@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MoCo 运镜转换器</title>
+<style>
+/* One page for Windows and macOS. One column, one step at a time.
+   Everything is neutral; colour only ever means a result. See docs/ui-design.md. */
+:root {
+  --bg: #fff; --fill: #f4f4f5; --line: #e8e8ea; --edge: #d3d3d7;
+  --text: #1b1b1d; --soft: #75757c; --ink: #1b1b1d; --on-ink: #fff;
+  --ok: #1d7f49; --wait: #9a6200; --stop: #c4342a;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e1f; --fill: #2a2a2c; --line: #313134; --edge: #48484d;
+    --text: #ececee; --soft: #9a9aa2; --ink: #ececee; --on-ink: #1b1b1d;
+    --ok: #5cc48a; --wait: #dfa544; --stop: #f27b70;
+  }
+}
+[hidden] { display: none !important; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font: 13px/1.5 -apple-system, "PingFang SC", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--text); background: var(--bg); overflow: hidden; cursor: default;
+  display: flex; flex-direction: column; -webkit-user-select: none; user-select: none;
+}
+button, input, select { font: inherit; color: inherit; }
+ul { list-style: none; }
+h1 { font-size: 20px; font-weight: 600; line-height: 1.35; }
+small, .soft { font-size: 12px; color: var(--soft); }
+.sel { -webkit-user-select: text; user-select: text; cursor: text; }
+.wrap { overflow-wrap: anywhere; }
+.ok { color: var(--ok); } .wait { color: var(--wait); } .stop { color: var(--stop); }
+
+main { flex: 1; overflow-y: auto; padding: 20px 32px 28px; }
+footer { display: flex; align-items: center; gap: 10px; padding: 14px 32px 18px; border-top: 1px solid var(--line); }
+footer p { flex: 1; min-width: 0; }
+
+/* Buttons: one filled action per screen, everything else is text. */
+.go { border: 0; border-radius: 7px; background: var(--ink); color: var(--on-ink); font-weight: 600; padding: 7px 20px; white-space: nowrap; }
+.go:hover:not(:disabled) { opacity: .86; }
+.go:disabled { opacity: .3; }
+.link { border: 0; background: none; color: var(--soft); padding: 3px 0; white-space: nowrap; }
+.link:hover { color: var(--text); }
+.plain { border: 1px solid var(--edge); border-radius: 7px; background: none; padding: 6px 16px; white-space: nowrap; }
+.plain:hover { background: var(--fill); }
+:focus-visible { outline: 2px solid var(--soft); outline-offset: 2px; }
+
+/* First screen */
+.start { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.start h1 { margin-bottom: 6px; }
+.start .go { margin: 22px 0 0; }
+.start .foot { position: absolute; bottom: 18px; }
+body.drag main { background: var(--fill); }
+
+/* Lists and rows */
+.top { display: flex; align-items: baseline; gap: 16px; margin-bottom: 10px; }
+.top h1 { flex: 1; min-width: 0; }
+.list { border-top: 1px solid var(--line); }
+.list li { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.list .main { flex: 1; min-width: 0; }
+.list .main small { display: block; }
+.files { max-height: 186px; overflow-y: auto; }
+.form { margin-top: 18px; }
+.row { display: grid; grid-template-columns: 76px 1fr auto; column-gap: 12px; align-items: baseline; padding: 7px 0; min-height: 40px; }
+.row > span:first-child { color: var(--soft); }
+.line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.line i { font-style: normal; color: var(--soft); }
+input[type=text], select { border: 1px solid var(--edge); border-radius: 6px; background: var(--bg); padding: 3px 8px; width: 68px; -webkit-user-select: text; user-select: text; }
+select { width: auto; }
+input[type=text]:focus, select:focus { outline: none; border-color: var(--text); }
+input[type=checkbox] { accent-color: var(--ink); width: 14px; height: 14px; vertical-align: -2px; margin-right: 6px; }
+
+/* Choices */
+.pick { border: 1px solid var(--edge); border-radius: 7px; background: none; padding: 4px 12px; color: var(--soft); }
+.pick:hover:not(:disabled) { color: var(--text); }
+.pick[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.pick:disabled { opacity: .4; }
+.seg { display: inline-flex; background: var(--fill); border-radius: 7px; padding: 2px; }
+.seg button { border: 0; background: none; border-radius: 5px; padding: 3px 12px; color: var(--soft); }
+.seg button[aria-pressed=true] { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--edge); }
+
+/* Result */
+.lead { margin: 4px 0 0; max-width: 60ch; color: var(--soft); }
+h2 { font-size: 13px; font-weight: 600; margin: 24px 0 8px; }
+.at { flex: none; width: 76px; color: var(--soft); font-variant-numeric: tabular-nums; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 5px 0; border-bottom: 1px solid var(--line); font-weight: 400; white-space: nowrap; }
+th { color: var(--soft); font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+td small { display: inline-block; min-width: 68px; }
+.hash { font: 12px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; background: var(--fill); border-radius: 7px; padding: 8px 12px; margin-top: 12px; display: flex; gap: 14px; align-items: baseline; }
+.hash span { flex: 1; }
+.note { margin-top: 24px; }
+.busy { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.spin { width: 20px; height: 20px; border: 2px solid var(--line); border-top-color: var(--text); border-radius: 50%; animation: r .8s linear infinite; }
+@keyframes r { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+
+/* Lens channels */
+.ch { border-top: 1px solid var(--line); padding: 12px 0; }
+.ch > label { font-weight: 600; }
+.ch .in { padding: 10px 0 4px; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 16px; margin-top: 12px; }
+.grid label { font-size: 12px; color: var(--soft); }
+.grid input { display: block; width: 100%; margin-top: 2px; font-size: 13px; color: var(--text); }
+.pt { display: flex; gap: 8px; align-items: baseline; margin-top: 6px; }
+.pt input { width: 110px; }
+</style>
+</head>
+<body>
+<main id="main"></main>
+<footer id="foot" hidden></footer>
+<script>
+"use strict";
+const $ = (s, root = document) => root.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const post = m => window.ipc && window.ipc.postMessage(JSON.stringify(m));
+const cut = p => Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\"));
+const base = p => p.slice(cut(p) + 1), dir = p => p.slice(0, cut(p));
+const ext = p => (/\.([^.\\/]+)$/.exec(p) || ["", ""])[1].toLowerCase();
+
+// Order of the core's format flags: JSX, Python, BLEND, AEP.
+const FORMATS = [["AE 脚本", ".jsx"], ["Blender 脚本", ".py"], ["Blender 工程", ".blend"], ["AE 工程", ".aep"]];
+const CHANNELS = [["对焦", "焦点距离（m）"], ["光圈", "f 值"], ["变焦", "焦距（mm）"]];
+const SOURCES = { native: "画面里的镜头动画", motor: "工程保留的电机轨道", external: "工程保留的外轴列", reference: "参考轨迹的外轴列" };
+const LIMITS = [["min", "行程下限"], ["max", "行程上限"], ["margin", "安全余量"], ["start", "起点值"], ["end", "终点值"],
+  ["interpolation_error", "插值容差"], ["velocity", "速度上限 /s"], ["acceleration", "加速度上限 /s²"], ["jerk", "加加速度上限 /s³"]];
+
+let env = { ae_direct: true };
+const S = {
+  view: "start",              // start, forward, reverse, busy, done, review, lens
+  files: [], formats: [true, false, false, false], rig: false,
+  width: "1920", height: "1080", lens: "35", sensor: "36", output: "", blender: "", ae: "",
+  project: "", shot: "", from: "project", rail: "", reference: "", profile: null,
+  results: [], picks: [], review: null, emily: "", refused: "", confirm: false,
+  message: "",
+};
+
+/* ---- state ---- */
+// Leaving a review for any reason drops its result and the export choice, so
+// only what was just checked can be written.
+function forget() { S.results = []; S.review = null; S.emily = ""; S.refused = ""; S.confirm = false; S.message = ""; }
+function go(view) { forget(); S.view = view; render(); $("#main").scrollTop = 0; }
+function say(text) { S.message = text; foot(); }
+function add(paths) {
+  if (S.view === "busy" || S.view === "lens" || !paths.length) return;
+  const of = (...e) => paths.filter(p => e.includes(ext(p)));
+  const projects = of("blend", "aep"), motion = of("emily", "ump"), profile = of("json");
+  if (projects.length) {
+    // A project may arrive together with its own reference and site profile.
+    if (projects.length > 1 || motion.length > 1 || of("ump").length || profile.length > 1)
+      return refuse("一次只能检查一个工程，不会把多个镜头接在一起。");
+    Object.assign(S, { project: projects[0], shot: "", rail: "", reference: motion[0] || "", from: motion[0] ? "reference" : "project", profile: null });
+    go("reverse");
+    if (profile[0]) post({ cmd: "profile", path: profile[0] });
+  } else if (motion.length) {
+    if (S.view !== "forward") S.files = [];
+    for (const p of motion) if (!S.files.includes(p)) S.files.push(p);
+    go("forward");
+    if (motion.length < paths.length) say(`跳过了 ${paths.length - motion.length} 个不支持的文件`);
+  } else if (profile.length === 1 && S.view === "reverse") post({ cmd: "profile", path: profile[0] });
+  else refuse("不支持这种文件。请拖入 .emily、.ump、.blend 或 .aep。");
+}
+function refuse(text) { S.message = text; S.view === "start" ? render() : foot(); }
+
+/* ---- screens ---- */
+const link = (act, text, more = "") => `<button class="link" data-act="${act}" ${more}>${text}</button>`;
+const field = (key, label) => `<input type="text" inputmode="decimal" data-bind="${key}" value="${esc(S[key])}" aria-label="${label}">`;
+const row = (label, body, action = "") => `<div class="row"><span>${label}</span><div class="line wrap">${body}</div>${action || "<span></span>"}</div>`;
+const saveTo = () => row("保存到", S.output ? esc(S.output) : "源文件旁边", S.output ? link("output-reset", "恢复") : link("output", "更改"));
+const app = which => row(which === "ae" ? "AE" : "Blender", S[which] ? `<span title="${esc(S[which])}">${esc(base(S[which].replace(/\/Contents\/MacOS\/.*$/, "")))}</span>` : `<span class="wait">没有找到，请指定位置</span>`, link("host", S[which] ? "更改" : "选择", `data-which="${which}"`));
+
+const screens = {
+  start: () => `<div class="start"><h1>拖入运镜文件或相机工程</h1>
+    <p class="soft">.emily 和 .ump 转成摄像机，可以一次拖多个<br>.blend 和 .aep 检查后转回运镜</p>
+    <button class="go" data-act="pick">选择文件</button>
+    <p class="stop" style="margin-top:16px;min-height:20px" role="alert">${esc(S.message)}</p>
+    <p class="foot soft">${esc(env.edition || "")} ${esc(env.version || "")}，只做离线转换，不连接设备</p></div>`,
+
+  forward: () => `<div class="top"><h1>${S.files.length} 个运镜文件</h1>${link("pick", "添加")}${link("start", "清空")}</div>
+    <ul class="list files">${S.files.map((p, i) => `<li title="${esc(p)}"><span class="main wrap">${esc(base(p))}</span>${link("remove", "移除", `data-i="${i}" aria-label="移除 ${esc(base(p))}"`)}</li>`).join("")}</ul>
+    <div class="form">
+      ${row("转成", FORMATS.map(([name, e], i) => { const off = i === 3 && !env.ae_direct;
+        return `<button class="pick" data-format="${i}" aria-pressed="${S.formats[i]}" ${off ? "disabled" : ""} title="${off ? esc(env.ae_note) : e}">${name}</button>`; }).join(""))}
+      ${S.formats[2] ? app("blender") : ""}${S.formats[3] ? app("ae") : ""}
+      ${S.formats[2] && env.has_model ? row("机械臂", `<label><input type="checkbox" id="rig" ${S.rig ? "checked" : ""}>一起放进 Blender 工程</label>`) : ""}
+      ${row("画面", `${field("width", "画面宽")}<i>×</i>${field("height", "画面高")}<i>像素</i>`)}
+      ${row("镜头", `<i>焦距</i>${field("lens", "焦距")}<i>mm</i><i style="margin-left:12px">传感器宽</i>${field("sensor", "传感器宽")}<i>mm</i>`)}
+      ${saveTo()}
+    </div>`,
+
+  reverse: () => {
+    const p = S.profile, aep = ext(S.project) === "aep";
+    const lens = CHANNELS.map(([n], i) => { const m = p && p.fiz && p.fiz[i]; return `${n}${m ? ` E${esc(m.axis)}` : "关"}`; }).join("，");
+    return `<div class="top"><h1 class="wrap">${esc(base(S.project))}</h1>${link("pick", "更换")}${link("start", "关闭")}</div>
+    ${aep && !env.ae_direct ? `<p class="stop" style="margin-bottom:12px">${esc(env.ae_note)}。</p>` : ""}
+    <div class="form list">
+      ${row("镜头", `<i>第</i>${field("shot", "镜头序号")}<i>个，只有一个镜头时留空</i>`)}
+      ${row("地轨 E1", `<span class="seg">${[["project", "工程记录"], ["reference", "参考轨迹"], ["fixed", "固定值"]].map(([v, t]) => `<button data-from="${v}" aria-pressed="${S.from === v}">${t}</button>`).join("")}</span>
+        ${S.from === "fixed" ? `${field("rail", "固定 E1")}<i>mm</i>` : S.from === "reference" ? `<span class="wrap">${S.reference ? esc(base(S.reference)) : ""}</span>` : ""}`, S.from === "reference" ? link("reference", S.reference ? "更换" : "选择") : "")}
+      ${row("现场参数", p ? `<span title="${esc(p.path)}">${esc(base(p.path))}</span>${p.error ? `<span class="stop" style="flex-basis:100%">${esc(p.error)}</span>` : `<i>${p.approval ? "含复核记录" : "没有复核记录"}</i>`}` : `<i>没有。只检查，不能导出</i>`,
+        p ? link("profile-clear", "移除") : link("profile", "选择"))}
+      ${row("镜头电机", p && p.fiz && p.fiz.some(Boolean) ? lens : "<i>对焦、光圈、变焦都关闭</i>", link("lens", "设置"))}
+      ${aep ? (env.ae_direct ? app("ae") : "") : app("blender")}
+      ${saveTo()}
+    </div>`; },
+
+  busy: () => S.results.length ? `<div class="top"><h1>正在转换</h1></div>${fileList()}`
+    : `<div class="busy"><span class="spin"></span><p>${S.writing ? "正在重新检查并写出" : S.project && S.back === "reverse" ? "正在检查，工程不会被改动" : "正在转换"}</p></div>`,
+
+  done: () => { const bad = S.results.filter(r => r.reasons.length).length, all = S.results.length;
+    return `<div class="top"><h1 class="${!bad ? "ok" : bad === all ? "stop" : ""}">${!bad ? `${all} 个文件已转换` : bad === all ? "没有全部完成" : `${all - bad} 个完成，${bad} 个有问题`}</h1></div>${fileList()}`; },
+
+  review: () => {
+    const r = S.review, f = (r && r.figures) || {}, n = v => Number(v).toLocaleString("en-US", { maximumFractionDigits: 3 });
+    const state = S.emily ? "written" : r ? r.state : "none";
+    const shots = r && r.abort && /镜头序号[：:]\s*(.*)/s.exec(r.abort);
+    const picks = S.picks = shots ? shots[1].split(/；|; /).map(t => /^(\d+)\s+(.*)$/s.exec(t.trim())).filter(Boolean) : [];
+    if (picks.length) return `<div class="top"><h1>选择一个镜头</h1></div><ul class="list">${picks.map(m => `<li><span class="main wrap">${esc(m[2])}</span>${link("shot", "检查这个", `data-n="${m[1]}"`)}</li>`).join("")}</ul>`;
+    const [tone, title, lead] = {
+      none: ["stop", "没有完成检查", esc(S.refused)],
+      aborted: ["stop", "检查中止", esc(r && r.abort)],
+      blocked: ["stop", "禁止导出", r && !r.has_profile && r.problems.length === 1 ? "轨迹本身没有发现问题，还缺现场参数。" : `有 ${r ? r.problems.length : 0} 个问题需要先解决。`],
+      eligible: ["wait", "可申请离线导出", "检查没有发现问题，还缺独立复核。把核对码和预演数据交给现场工程师，复核记录写进现场参数后再检查一次。"],
+      approved: ["ok", "复核记录匹配，还没有写出", "写出前会重新读取工程并再检查一遍。"],
+      written: ["ok", "已写出离线文件", "只供厂商或控制器离线验证，不能直接上机。"],
+    }[state];
+    const file = (label, p) => p ? `<li><span class="main wrap">${esc(base(p))}<small>${label}</small></span>${link("reveal", "显示", `data-path="${esc(p)}"`)}</li>` : "";
+    const problem = t => { const m = /^源帧 ([\d.]+)：(.*)$/s.exec(t); return `<li><span class="at">${m ? `第 ${Number(m[1])} 帧` : ""}</span><span class="main wrap">${esc(m ? m[2] : t)}</span></li>`; };
+    return `<h1 class="${tone}">${title}</h1><p class="lead sel wrap">${lead}</p>
+      ${S.refused && state !== "none" && state !== "aborted" && state !== "blocked" && state !== "eligible" ? `<p class="stop sel" style="margin-top:8px">没有写出：${esc(S.refused)}</p>` : ""}
+      ${r && r.sha256 && state !== "written" ? `<div class="hash"><span class="sel wrap" id="sha">${esc(r.sha256)}</span>${link("copy", "复制")}</div>` : ""}
+      ${r && r.problems.length ? `<h2>问题</h2><ul class="list sel">${r.problems.map(problem).join("")}</ul>` : ""}
+      ${r && r.report ? `<h2>${state === "written" ? "文件" : "报告已生成"}</h2><ul class="list">${file("离线轨迹", S.emily)}${file("检查报告", r.report)}${file("预演数据", r.preview)}</ul><p class="soft sel wrap" style="margin-top:6px">${esc(dir(r.report))}</p>` : ""}
+      ${f.solved ? `<h2>峰值</h2><table class="sel"><tr><th>轴</th><th>速度 /s</th><th>加速度 /s²</th><th>加加速度 /s³</th></tr>
+        ${f.peaks.map(p => `<tr><td>${esc(p.axis)} <span class="soft">${esc(p.unit)}</span></td>${p.values.map(([v, at]) => `<td>${n(v)} <small>第 ${at} 帧</small></td>`).join("")}</tr>`).join("")}</table>
+        <h2>离奇异区最近</h2><table class="sel">${f.singular.map(s => `<tr><td>${esc(s.name)}</td><td>${n(s.value)} <small>第 ${s.frame} 帧</small></td></tr>`).join("")}
+        <tr><td>整帧插值误差</td><td>${n(f.chord_mm_deg[0])} mm，${n(f.chord_mm_deg[1])}°</td></tr></table>
+        ${f.lens ? `<h2>镜头电机</h2><p class="sel" style="white-space:pre-wrap">${esc(f.lens.trim())}</p>` : ""}` : ""}
+      <p class="soft note sel">${esc(env.notice)}</p>`; },
+
+  lens: () => `<h1>镜头电机</h1><p class="lead">只打开现场确认过接线的电机。不确定的保持关闭，程序不会猜测。</p><div style="margin-top:18px" id="channels">${S.draft.map(channel).join("")}</div>`,
+};
+
+function fileList() {
+  const rows = S.files.map((p, i) => S.results[i] || { name: base(p), state: "next", written: [], reasons: [], hints: [] });
+  return `<ul class="list">${rows.map(r => `<li><span class="main wrap sel">${esc(r.name)}
+      ${r.written.length ? `<small>${r.written.map(p => esc(base(p))).join("，")}</small>` : ""}
+      ${r.reasons.map(t => `<small class="stop">${esc(t)}</small>`).join("")}${r.hints.map(t => `<small class="wait">${esc(t)}</small>`).join("")}</span>
+    ${r.state === "next" ? `<span class="soft">等待</span>` : r.state === "run" ? `<span class="soft">转换中</span>`
+      : r.written.length ? link("reveal", "显示", `data-path="${esc(r.written[0])}"`) : `<span class="stop">未完成</span>`}</li>`).join("")}</ul>`;
+}
+
+/* ---- footer: a message and at most one filled button ---- */
+function foot() {
+  const f = $("#foot"), v = S.view, msg = `<p class="stop wrap" role="alert">${esc(S.message)}</p>`;
+  f.hidden = v === "start" || v === "busy";
+  if (v === "forward") f.innerHTML = `${msg}<button class="go" data-act="run" ${S.files.length && S.formats.some(Boolean) ? "" : "disabled"}>开始转换</button>`;
+  if (v === "reverse") f.innerHTML = `${msg}<button class="go" data-act="run" ${ext(S.project) === "aep" && !env.ae_direct ? "disabled" : ""}>开始检查</button>`;
+  if (v === "done") f.innerHTML = `${msg}<button class="plain" data-act="back">返回</button><button class="go" data-act="start">转换其他文件</button>`;
+  if (v === "review") {
+    const ready = S.review && S.review.state === "approved" && !S.emily;
+    f.innerHTML = ready ? `<p><label><input type="checkbox" id="confirm" ${S.confirm ? "checked" : ""}>只用于离线验证，不直接上机</label></p>
+        <button class="plain" data-act="back">返回</button><button class="go" data-act="write" ${S.confirm ? "" : "disabled"}>写出离线文件</button>`
+      : `${msg}<button class="${S.emily || S.picks.length ? "plain" : "go"}" data-act="back">返回修改</button>${S.emily ? `<button class="go" data-act="start">完成</button>` : ""}`;
+  }
+  if (v === "lens") f.innerHTML = `${msg}<button class="plain" data-act="lens-cancel">取消</button><button class="go" data-act="lens-save">另存为新参数</button>`;
+}
+function render() {
+  const a = document.activeElement, key = a && a.dataset && a.dataset.bind;
+  $("#main").innerHTML = screens[S.view]();
+  foot();
+  if (key) { const b = $(`[data-bind="${key}"]`); if (b) b.focus(); }
+}
+
+/* ---- lens channels ---- */
+const point = ([x, y]) => `<div class="pt"><input type="text" class="cx" value="${esc(x)}" aria-label="实测光学值"><span class="soft">对应电机值</span><input type="text" class="cy" value="${esc(y)}" aria-label="电机值">${link("point-del", "删除")}</div>`;
+function channel(m, i) {
+  const [name, unit] = CHANNELS[i], v = m || {}, options = (list, now) => `<option value="">请选择</option>` + list.map(([k, t]) => `<option value="${k}" ${String(now) === String(k) ? "selected" : ""}>${t}</option>`).join("");
+  return `<div class="ch" data-ch="${i}"><label><input type="checkbox" class="on" ${m ? "checked" : ""}>${name}</label>
+    <div class="in" ${m ? "" : "hidden"}><div class="line"><i>外轴</i><select class="axis" aria-label="${name}外轴">${options([2, 3, 4, 5, 6].map(a => [a, "E" + a]), v.axis)}</select>
+      <i style="margin-left:12px">数值来自</i><select class="source" aria-label="${name}数值来源">${options(Object.entries(SOURCES), v.source)}</select></div>
+      <div class="cal" ${v.source === "native" ? "" : "hidden"}><p class="soft" style="margin-top:12px">实测标定：${unit}对应的电机值，至少两点，从小到大。超出范围会中止检查。</p>
+        <div class="pts">${(v.curve && v.curve.length ? v.curve : [["", ""], ["", ""]]).map(point).join("")}</div>${link("point-add", "添加一点")}</div>
+      <div class="grid">${LIMITS.map(([k, t]) => `<label>${t}<input type="text" inputmode="decimal" data-k="${k}" value="${esc(v[k])}"></label>`).join("")}</div></div></div>`;
+}
+function readChannels() {
+  const num = e => { const s = e.value.trim(); return s !== "" && isFinite(Number(s)) ? Number(s) : null; };
+  return [...document.querySelectorAll(".ch")].map(c => {
+    if (!$(".on", c).checked) return null;
+    const source = $(".source", c).value, m = { axis: num($(".axis", c)), source, curve: source === "native" ? [...c.querySelectorAll(".pt")].map(p => [num($(".cx", p)), num($(".cy", p))]) : [] };
+    for (const [k] of LIMITS) m[k] = num($(`[data-k="${k}"]`, c));
+    return m;
+  });
+}
+
+/* ---- running ---- */
+function run(write) {
+  const back = S.view === "review" ? "reverse" : S.view, rev = back === "reverse";
+  if (rev && S.from === "fixed" && !S.rail.trim()) return say("请填写地轨的固定位置");
+  if (rev && S.from === "reference" && !S.reference) return say("请选择参考轨迹");
+  S.next = { back, write };
+  const o = rev ? { reverse: true, files: [S.project], shot: S.shot, rail: S.from === "fixed" ? S.rail : "", reference: S.from === "reference" ? S.reference : "", profile: S.profile ? S.profile.path : "", write }
+    : { reverse: false, files: S.files, formats: S.formats, rig: S.rig, width: S.width, height: S.height, lens: S.lens, sensor: S.sensor };
+  post({ cmd: "run", options: { ...o, output: S.output, blender: S.blender, ae: S.ae } });
+}
+
+const on = {
+  init(m) {
+    env = m; S.blender = m.blender || ""; S.ae = m.ae || ""; S.rig = m.has_model;
+    S.formats = m.formats.map((x, i) => x && !(i === 3 && !m.ae_direct));
+    render(); add(m.files);
+  },
+  files(m) { document.body.classList.remove("drag"); add(m.paths); },
+  drag(m) { document.body.classList.toggle("drag", m.over && S.view !== "busy" && S.view !== "lens"); },
+  output(m) { S.output = m.path; render(); },
+  host(m) { S[m.which] = m.path; S.message = ""; render(); },
+  reference(m) { S.reference = m.path; S.message = ""; render(); },
+  profile(m) { S.profile = m.info; if (S.view === "reverse") render(); },
+  toast(m) { refuse(m.text); },
+  invalid(m) { say(m.text); },
+  started() { forget(); S.back = S.next.back; S.writing = S.next.write; S.view = "busy"; render(); },
+  progress({ event: e }) {
+    const last = S.results[S.results.length - 1];
+    switch (e.type) {
+      case "file": if (last) last.state = "end"; S.results.push({ name: e.name, state: "run", written: [], reasons: [], hints: [] }); break;
+      case "hint": last.hints.push(`${e.shot}：${e.text}`); break;
+      case "written": last.written.push(e.path); break;
+      case "incomplete": last.reasons = e.reasons; break;
+      case "review": S.review = e; break;
+      case "emily": S.emily = e.path; break;
+      case "refused": S.refused = e.reason; break;
+    }
+    if (S.results.length) render();
+  },
+  end() {
+    for (const r of S.results) r.state = "end";
+    S.view = S.back === "reverse" ? "review" : "done"; render(); $("#main").scrollTop = 0;
+    // A review record may have been added to the same file since it was chosen.
+    if (S.back === "reverse" && S.profile) post({ cmd: "profile", path: S.profile.path });
+  },
+  fiz(m) { S.draft = m.fiz; S.view = "lens"; S.message = ""; render(); $("#main").scrollTop = 0; },
+  fiz_checked(m) { say(m.error); },
+  fiz_saved(m) { S.profile = m.info; go("reverse"); },
+};
+window.moco = { receive(m) { if (on[m.type]) on[m.type](m); } };
+
+/* ---- input ---- */
+const act = {
+  pick: () => post({ cmd: "pick_files" }), start: () => { S.files = []; S.project = ""; S.profile = null; go("start"); },
+  back: () => go(S.back), run: () => run(false), write: () => S.confirm && run(true),
+  remove: d => { S.files.splice(+d.i, 1); go(S.files.length ? "forward" : "start"); },
+  output: () => post({ cmd: "pick_folder" }), "output-reset": () => { S.output = ""; render(); },
+  host: d => post({ cmd: "pick_host", which: d.which }), reference: () => post({ cmd: "pick_reference" }),
+  profile: () => post({ cmd: "pick_profile" }), "profile-clear": () => { S.profile = null; render(); },
+  reveal: d => post({ cmd: "reveal", path: d.path }), shot: d => { S.shot = d.n; run(false); },
+  lens: () => post({ cmd: "fiz_load", base: S.profile ? S.profile.path : null }), "lens-cancel": () => go("reverse"),
+  "lens-save": () => post({ cmd: "fiz_save", fiz: readChannels(), base: S.profile ? S.profile.path : null }),
+  "point-add": (d, b) => $(".pts", b.closest(".cal")).insertAdjacentHTML("beforeend", point(["", ""])), "point-del": (d, b) => b.closest(".pt").remove(),
+  copy: (d, b) => { const r = document.createRange(), s = getSelection(); r.selectNodeContents($("#sha")); s.removeAllRanges(); s.addRange(r); document.execCommand("copy"); b.textContent = "已复制"; },
+};
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.act) act[b.dataset.act](b.dataset, b);
+  else if (b.dataset.format) {
+    const i = +b.dataset.format; S.formats[i] = !S.formats[i]; S.message = ""; render(); $(`[data-format="${i}"]`).focus();
+  } else if (b.dataset.from) { S.from = b.dataset.from; S.message = ""; render(); $(`[data-from="${S.from}"]`).focus(); }
+});
+document.addEventListener("input", e => { const k = e.target.dataset.bind; if (k) { S[k] = e.target.value; if (S.message) say(""); } });
+document.addEventListener("change", e => {
+  const t = e.target, c = t.closest(".ch");
+  if (t.id === "rig") S.rig = t.checked;
+  if (t.id === "confirm") { S.confirm = t.checked; foot(); $("#confirm").focus(); }
+  if (c && t.classList.contains("on")) $(".in", c).hidden = !t.checked;
+  if (c && t.classList.contains("source")) $(".cal", c).hidden = t.value !== "native";
+  if (c && S.message) say("");
+});
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.dataset.bind) { const b = $("#foot .go"); if (b && !b.disabled) b.click(); } });
+document.addEventListener("contextmenu", e => { if (!e.target.closest(".sel, input")) e.preventDefault(); });
+render();
+post({ cmd: "ready" });
+</script>
+</body>
+</html>
